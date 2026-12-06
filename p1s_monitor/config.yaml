@@ -1,0 +1,31 @@
+name: P1S Print Monitor
+description: Detect spaghetti and displaced parts and report the evidence to Home Assistant.
+version: 0.1.0
+slug: p1s_print_monitor
+url: https://github.com/1c3m4n/p1s-print-monitor
+arch: [amd64, aarch64]
+startup: application
+boot: auto
+init: false
+homeassistant_api: true
+map:
+  - media:rw
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:printer-3d
+options:
+  camera_entity: auto
+  interval_seconds: 30
+  spaghetti_threshold: 0.25
+  confirmation_frames: 2
+  bed_corners: ""
+  reference_xy_mm: "0,0;256,0;256,256;0,256"
+  bed_shift_per_mm: "0,0"
+schema:
+  camera_entity: str
+  interval_seconds: int(5,600)
+  spaghetti_threshold: float(0.01,0.99)
+  confirmation_frames: int(2,8)
+  bed_corners: str?
+  reference_xy_mm: str
+  bed_shift_per_mm: str

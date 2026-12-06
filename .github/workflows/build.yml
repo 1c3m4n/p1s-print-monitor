@@ -1,0 +1,26 @@
+name: Test app
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  install-image:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t p1s-test p1s_monitor
+      - name: Run monitor and geometry tests
+        run: docker run --rm -e PYTHONPATH=/opt/monitor -v "$PWD/tests:/tests:ro" p1s-test python -m unittest discover -s /tests -v
+      - name: Verify detector with a published spaghetti photo
+        run: |
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/TheSpaghettiDetective/obico-server/c68bc725ecba550ff3e0540767a38fbcf26224d9/website/static/img/user-guides/spaghetti-examples/4.png -o /tmp/failure.png
+          docker run --rm -i -e PYTHONPATH=/opt/monitor -v "$PWD/tests:/tests:ro" p1s-test python /tests/model_smoke.py < /tmp/failure.png
+      - name: Start the app and check its ingress panel
+        run: |
+          mkdir -p /tmp/options
+          echo '{"camera_entity":"auto","interval_seconds":30,"spaghetti_threshold":0.25,"confirmation_frames":2}' > /tmp/options/options.json
+          docker run -d --name smoke -e SUPERVISOR_TOKEN=test -v /tmp/options:/data p1s-test
+          docker exec smoke python -c "import time, urllib.request; time.sleep(4); assert urllib.request.urlopen('http://127.0.0.1:8099/status').status == 200"
+          docker stop smoke

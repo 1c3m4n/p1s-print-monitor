@@ -1,0 +1,24 @@
+blueprint:
+  name: P1S Print Monitor · confirmed print problem
+  description: Creates a persistent notification for each confirmed incident. Customize the actions to notify your phone. The event data is available as incident.
+  domain: automation
+  source_url: https://github.com/1c3m4n/p1s-print-monitor/blob/main/blueprints/automation/p1s_problem.yaml
+  input:
+    notify_actions:
+      name: When a print problem is confirmed
+      description: Use incident.reason, incident.layer and incident.image in action templates.
+      selector:
+        action: {}
+      default:
+        - action: persistent_notification.create
+          data:
+            title: "P1S · Layer {{ incident.layer }}"
+            message: "{{ incident.reason }} during {{ incident.task }}. Open P1S Print Monitor to review the annotated image."
+            notification_id: "p1s_{{ incident.incident_id }}"
+triggers:
+  - trigger: event
+    event_type: p1s_print_monitor_alert
+variables:
+  incident: "{{ trigger.event.data }}"
+actions: !input notify_actions
+mode: queued

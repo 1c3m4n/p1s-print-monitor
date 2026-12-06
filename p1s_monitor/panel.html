@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P1S Print Monitor</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 Inter,system-ui,sans-serif;background:#12181b;color:#e8f0ee}*{box-sizing:border-box}
+body{max-width:900px;margin:auto;padding:20px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(22px,5vw,36px);margin:0}h2,summary{font-size:18px;font-weight:650}p{margin:.65em 0}
+#status{background:#234d43;padding:4px 12px;border-radius:20px}#status[data-problem=true]{background:#793d28}
+section,details{margin:16px 0;padding:16px;border:1px solid #394546;border-radius:10px;background:#1a2225}
+img{display:block;width:100%;height:auto;border-radius:6px}img[hidden]{display:none}button,a{color:#aff0d9}button{background:#243431;border:1px solid #577168;padding:8px 14px;border-radius:5px;cursor:pointer}summary{cursor:pointer}
+#cal{cursor:crosshair;margin-top:12px}output{display:block;overflow-wrap:anywhere;font-family:monospace}.record{padding:10px 0;border-top:1px solid #394546}.record>*{margin-right:8px}small{color:#bac9c6}#captions{color:#becdc9}
+</style></head>
+<body><header><h1>P1S Print Monitor</h1><span id="status">Connecting</span></header>
+<section><div class="row"><strong id="task">Print observation</strong><small id="observed"></small></div>
+<p id="captions"></p><img id="frame" hidden alt="Latest assessed chamber view with detection outlines"><p id="coverage"></p></section>
+<details><summary>Calibrate the bed outline</summary><p>Capture the bed at first-layer height. Click four visible landmarks in perimeter order. Enter their matching slicer X,Y positions in <code>reference_xy_mm</code> and copy the image coordinates below into <code>bed_corners</code>. Save the configuration and restart. The default reference positions are the four full-bed corners, starting at front left and moving to front right. See Documentation for the bed-height correction.</p>
+<button id="capture">Capture calibration frame</button><img id="cal" hidden alt="Frozen chamber frame for choosing bed coordinates"><output id="points"></output></details>
+<section><div class="row"><h2>Recent incidents</h2><button id="export">Export JSON</button></div><div id="incidents"></div></section>
+<script>
+const el=id=>document.getElementById(id);
+let data={}, picks=[], stamp='';
+const nice=s=>String(s||'').replaceAll('_',' ');
+function showIncidents(){
+ const list=el('incidents'); list.replaceChildren();
+ if(!data.incidents.length){list.textContent='No confirmed incidents recorded.';return;}
+ for(const item of data.incidents){
+  const row=document.createElement('div');row.className='record';
+  const heading=document.createElement('p');heading.textContent=new Date(item.observed_at).toLocaleString()+' · Layer '+item.layer+' · '+item.issues.map(nice).join(', ');row.append(heading);
+  const a=document.createElement('a');a.textContent='View evidence';a.href='incident/'+item.incident_id+'.jpg';a.target='_blank';row.append(a);
+  for(const [label,value] of [['Real issue','real'],['False alarm','false_alarm']]){
+   const b=document.createElement('button');b.textContent=label;b.disabled=item.feedback===value;b.onclick=async()=>{const r=await fetch('feedback/'+item.incident_id+'/'+value,{method:'POST',headers:{'X-Panel-Token':data.csrf}});if(r.ok)await refresh()};row.append(b);
+  }list.append(row);
+ }
+}
+async function refresh(){
+ try{
+  const response=await fetch('status');if(!response.ok)throw Error();
+  data=await response.json();el('status').textContent=nice(data.status);el('status').dataset.problem=data.status==='problem';
+  el('task').textContent=data.task||'Print observation';el('observed').textContent=data.observed_at?new Date(data.observed_at).toLocaleTimeString():'';
+  el('captions').textContent=[data.layer?'Layer '+data.layer:'',data.geometry?'Model comparison: '+nice(data.geometry):'',data.detail||''].filter(Boolean).join(' · ');
+  el('coverage').textContent=(data.objects||[]).map(o=>o.name+' (#'+o.id+'): '+nice(o.status)).join(' · ');
+  el('frame').hidden=!data.has_frame;if(data.has_frame&&stamp!==data.observed_at){el('frame').src='frame.jpg?v='+encodeURIComponent(data.observed_at);stamp=data.observed_at}
+  showIncidents();
+ }catch{el('status').textContent='Connection unavailable'}
+}
+el('capture').onclick=()=>{picks=[];el('points').textContent='';el('cal').src='calibration.jpg?v='+Date.now();el('cal').hidden=false};
+el('cal').onerror=()=>{el('cal').hidden=true;el('points').textContent='Camera unavailable. Check the camera entity and try again.'};
+el('cal').onclick=e=>{if(picks.length>=4)picks=[];const box=e.target.getBoundingClientRect();
+ picks.push(((e.clientX-box.left)/box.width).toFixed(4)+','+((e.clientY-box.top)/box.height).toFixed(4));el('points').textContent=picks.join(';')};
+el('export').onclick=()=>{const a=document.createElement('a');const blob=new Blob([JSON.stringify(data.incidents||[],null,2)],{type:'application/json'});a.href=URL.createObjectURL(blob);a.download='p1s-incidents.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+refresh();setInterval(refresh,5000);
+</script></body></html>
