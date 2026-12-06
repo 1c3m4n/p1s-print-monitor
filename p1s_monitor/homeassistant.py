@@ -4,7 +4,6 @@ import re
 from contextlib import contextmanager
 from pathlib import PurePosixPath
 from urllib import parse, request
-from urllib.error import HTTPError
 
 MISSING = {"", "unknown", "unavailable", "none"}
 FIELDS = ("print_status", "current_stage", "current_layer", "start_time", "task_name",
@@ -56,7 +55,9 @@ class HomeAssistant:
     def telemetry(self, fields):
         pairs = [repr(k) + ":states(" + repr(e) + ")" for k, e in fields.items() if e]
         for field in ("skipped_objects", "printable_objects"):
-            pairs.append(repr(field + "_ids") + ":state_attr(" + repr(fields[field]) + ",'objects')" if fields[field] else repr(field + "_ids") + ":none")
+            sensor = fields.get(field)
+            expr = f"state_attr({sensor!r},'objects')" if sensor else "none"
+            pairs.append(f"{field + '_ids'!r}:{expr}")
         return self.json("/template", {"template": "{{ {" + ",".join(pairs) + "} | to_json }}"})
 
     def frame(self, camera):

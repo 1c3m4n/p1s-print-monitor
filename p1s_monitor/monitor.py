@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 
 from detector import SpaghettiDetector
-from geometry import CameraCalibration, GeometryMonitor, parse_gcode
+from geometry import CameraCalibration, GeometryError, GeometryMonitor, parse_gcode
 from homeassistant import HomeAssistant, MISSING
 from panel import Panel
 
@@ -194,20 +194,25 @@ class Monitor:
             keys.add("spaghetti")
         names = t.get("printable_objects_ids") or {}
         skipped = t.get("skipped_objects_ids")
+        result = None
         if self.geometry and layer > 0 and isinstance(skipped, (list, dict)):
-            result = self.geometry.observe(frame, layer, excluded_object_ids=tuple(map(str, skipped)))
+            try:
+                result = self.geometry.observe(frame, layer, excluded_object_ids=tuple(map(str, skipped)))
+            except (GeometryError, cv2.error) as exc:
+                geometry_status = "Comparison unavailable: " + str(exc)[:140]
+        elif self.geometry:
+            geometry_status = "waiting_for_layer_or_skipped_objects"
+        if result is not None:
             frame = result.annotated_frame
             for obj in result.objects:
                 object_id = str(obj.object_id)
                 item = {"id": object_id, "name": names.get(object_id, obj.label) if isinstance(names, dict) else obj.label,
-                        "status": obj.status, "score": round(float(obj.score or 0), 3)}
+                        "status": obj.status, "score": round(float(obj.score), 3) if obj.score is not None else None}
                 observations.append(item)
                 if obj in result.issues:
                     keys.add("object_" + object_id)
                 if obj.status in ("stable", "missing", "shifted", "excluded"):
                     assessable.add("object_" + object_id)
-        elif self.geometry:
-            geometry_status = "waiting_for_layer_or_skipped_objects"
         for confidence, (x, y, w, h) in boxes:
             cv2.rectangle(frame, (x,y), (x+w,y+h), (30,60,255), 3)
             cv2.putText(frame, f"spaghetti {confidence:.0%}", (x,max(18,y-5)), cv2.FONT_HERSHEY_SIMPLEX, .6, (30,60,255), 2)

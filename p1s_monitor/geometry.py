@@ -68,6 +68,7 @@ _OBJECT_ID = re.compile(r"(start|stop) printing object,\s*unique label id\s*:\s*
 _OBJECT_NAME = re.compile(r"(?:start )?printing object\s+(.+?)\s+id\s*:\s*(\d+)(?:\s+copy\s+(\d+))?\s*$", re.I)
 _FEATURE = re.compile(r"(?:FEATURE|TYPE)\s*:\s*(.*)", re.I)
 _WORD = re.compile(r"([A-Z])([+\-]?(?:\d+(?:\.\d*)?|\.\d+))", re.I)
+_CHECKSUM = re.compile(r"\*\d+$")
 _EXCLUDED_FEATURES = (
     "support", "brim", "skirt", "raft", "prime tower", "wipe tower",
     "purge", "custom", "ooze shield",
@@ -228,10 +229,10 @@ class _GcodeParser:
                 if self.active_id is not None and self.active_id != object_id:
                     raise GeometryError("Nested object IDs in the toolpath")
                 self.active_id = object_id
-            elif self.active_id is not None:
-                if self.active_id != object_id:
-                    raise GeometryError("Toolpath stops a different object than it started")
+            elif self.active_id == object_id:
                 self.active_id = None
+            else:
+                raise GeometryError("Toolpath stops a different object than it started")
             return
         if match := _OBJECT_NAME.fullmatch(comment):
             name = match[1]
@@ -312,7 +313,11 @@ class _GcodeParser:
         if delta_e - repaid <= 1e-8:
             return
         planar_motion = "X" in words or "Y" in words or code in (2, 3)
-        if not planar_motion or self._object() is None or self.feature.startswith(_EXCLUDED_FEATURES):
+        if not planar_motion or self.feature.startswith(_EXCLUDED_FEATURES):
+            return
+        if self._object() is None:
+            if self.in_layer:
+                raise GeometryError("Sliced layer contains extrusion outside a tagged object or auxiliary feature")
             return
         x0, y0 = before[:2]
         x1, y1 = self.position[:2]
@@ -357,6 +362,9 @@ class _GcodeParser:
         if family != "G":
             return
         if code in (0, 1, 2, 3):
+            remainder = _WORD.sub("", _CHECKSUM.sub("", command)).strip()
+            if remainder or len(words) != len(tokens) - 1 or "G" in words or "M" in words:
+                raise GeometryError("Malformed or unsupported movement arguments")
             self._move(code, words)
         elif code in (90, 91):
             self.relative_position = code == 91

@@ -3,7 +3,7 @@ import unittest
 import cv2
 import numpy as np
 
-from p1s_monitor.geometry import CameraCalibration, GeometryError, GeometryMonitor, parse_gcode
+from geometry import CameraCalibration, GeometryError, GeometryMonitor, parse_gcode
 
 
 def layer(number, total, z, paths):
@@ -97,6 +97,8 @@ class GcodeTests(unittest.TestCase):
             "unsupported coordinate offsets": ["G92 X10", *base],
             "missing Z metadata": [line for line in base if not line.startswith("; Z_HEIGHT")],
             "truncated progress": [line.replace("1/1", "1/2") for line in base],
+            "malformed movement": [*base, "G1 X[variable] Y75 E0.3"],
+            "untagged extrusion": [*base, "G1 X80 Y75 E0.3"],
             "outside bed": ["M83", *layer(1, 1, 0.2, rectangle(1, 260, 20, 10, 10))],
             "unterminated object": base[:-2],
             "sequential objects": [*base, "; CHANGE_LAYER", "; Z_HEIGHT: 0.1"],
@@ -194,12 +196,27 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(result.issues, ())
         self.assertEqual(self.observe(self.empty, 2, comparable=False)[0].issues, ())
         self.assertEqual(self.observe(self.empty, 2, excluded_object_ids=(816,))[1]["816"], "excluded")
+        self.assertEqual(self.observe(np.full_like(clear, 90), 2)[1]["816"], "occluded")
 
     def test_bed_motion_moves_already_projected_layers(self):
         calibration = CameraCalibration(self.corners, (0, 0.015), (100, 100))
         self.monitor = GeometryMonitor(self.plan, calibration)
         self.observe(self.frame([(21, 28, 0, 1)]), 2)
         self.assertEqual(self.observe(self.frame([(21, 28, 0, 2)]), 3)[1]["816"], "stable")
+
+    def test_completed_footprint_can_enter_view_with_the_bed(self):
+        layers = [
+            "M83",
+            *layer(1, 3, 0.2, rectangle(816, 21, 1, 12, 3)),
+            *layer(2, 3, 0.4, []),
+            *layer(3, 3, 5.2, []),
+        ]
+        plan = parse_gcode(layers, bed_size_mm=(100, 100))
+        landmarks = ((20, 25), (80, 25), (80, 75), (20, 75))
+        points = ((0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.8))
+        self.monitor = GeometryMonitor(plan, CameraCalibration(points, (0, 0.02), (100, 100), landmarks))
+        self.assertEqual(self.observe(self.empty, 2)[1]["816"], "not_started")
+        self.assertEqual(self.observe(self.empty, 3)[1]["816"], "learning")
 
 
 if __name__ == "__main__":

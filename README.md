@@ -2,7 +2,7 @@
 
 A Home Assistant app that watches a Bambu P1S camera during prints. A local Obico detector looks for spaghetti. With camera calibration, a second check compares individual parts against the completed layers of the active sliced job.
 
-[Add this repository to Home Assistant](https://my.home-assistant.io/redirect/supervisor_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2F1c3m4n%2Fp1s-print-monitor)
+[Add this repository to Home Assistant](https://my.home-assistant.io/redirect/supervisor_store/?repository_url=https%3A%2F%2Fgithub.com%2F1c3m4n%2Fp1s-print-monitor)
 
 Open **Settings → Apps → Install app** (called **Add-on Store** in older versions), add this repository, then install and start **P1S Print Monitor**. The first install builds the image and fetches approximately 202 MB of checksum-verified model weights. Enable **Start on boot**. Open the app’s web UI to see the last assessed frame and recent incidents.
 
